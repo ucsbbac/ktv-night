@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>KTV Night</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: player and controls on top; search and queue side by side on wide screens, stacked on phones. Dark stage first. */
+:root {
+  --bg: #15111c; --surface: #211a2b; --surface-2: #2c2338; --line: #3a3048;
+  --fg: #f3eef8; --muted: #b2a6c2;
+  --karaoke: #ffb547; --karaoke-ink: #2a1800;
+  --listen: #72d6e2; --listen-ink: #00262b;
+  --danger: #ff7b7b; --ok: #8be3a5; --focus: #ffd38a;
+  --font-display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f3f8; --surface: #ffffff; --surface-2: #efebf4; --line: #dcd5e5;
+    --fg: #1d1726; --muted: #5f5470;
+    --karaoke: #c27000; --karaoke-ink: #ffffff; --listen: #08808f; --listen-ink: #ffffff;
+    --danger: #c0392b; --ok: #1e8a45; --focus: #8a4b00;
+    color-scheme: light;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.45;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left));
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 18px; }
+h1, h2 { font-family: var(--font-display); margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(26px, 5vw, 38px); font-weight: 800; letter-spacing: -0.02em; line-height: 1; }
+h2 { font-size: 20px; font-weight: 700; }
+.label { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+button, input { font: inherit; }
+img { max-width: 100%; display: block; }
+[hidden] { display: none !important; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* Player */
+.stage { display: grid; gap: 14px; }
+@media (min-width: 1000px) { .stage { grid-template-columns: minmax(0, 1.6fr) minmax(300px, 1fr); align-items: start; } }
+.screen { position: relative; aspect-ratio: 16 / 9; width: 100%; max-width: 100%; background: #000; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); }
+.screen iframe, #yt { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.screen .idle { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: #cfc6dc; font-size: 15px; }
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: grid; gap: 14px; min-width: 0; }
+.now-title { font-family: var(--font-display); font-size: clamp(20px, 3.6vw, 28px); font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.now-sub { color: var(--muted); font-size: 15px; }
+.transport { display: grid; grid-template-columns: 1fr 1.4fr 1fr; gap: 8px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 52px; padding: 10px 16px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--fg); font-weight: 600; cursor: pointer; text-decoration: none;
+}
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn.primary { background: var(--karaoke); color: var(--karaoke-ink); border-color: transparent; font-size: 18px; }
+body.is-listen .btn.primary { background: var(--listen); color: var(--listen-ink); }
+.btn.small { min-height: 44px; padding: 8px 14px; border-radius: 12px; font-size: 15px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 4px; gap: 4px; }
+.seg button { border: 0; border-radius: 999px; min-height: 46px; padding: 8px 12px; cursor: pointer; background: transparent; color: var(--muted); font-weight: 600; display: inline-flex; gap: 8px; align-items: center; justify-content: center; }
+.seg button[aria-pressed="true"][data-v="k"] { background: var(--karaoke); color: var(--karaoke-ink); }
+.seg button[aria-pressed="true"][data-v="l"] { background: var(--listen); color: var(--listen-ink); }
+.seg button:disabled { opacity: .4; cursor: default; }
+.dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.k { background: var(--karaoke); } .dot.l { background: var(--listen); }
+.note { margin: 0; font-size: 14px; color: var(--muted); }
+.note.warn { color: var(--danger); }
+
+/* Panels */
+.main { display: grid; gap: 18px; align-items: start; }
+@media (min-width: 900px) { .main { grid-template-columns: 1fr 1fr; } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: grid; gap: 14px; min-width: 0; }
+.phead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.count { color: var(--muted); font-variant-numeric: tabular-nums; }
+input[type="text"], input[type="search"], input[type="password"] {
+  width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--fg);
+}
+input::placeholder { color: var(--muted); opacity: .8; }
+.row { display: flex; gap: 8px; }
+.row > input { flex: 1; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 40px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--fg); font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+.chip[aria-pressed="true"].k { background: var(--karaoke); color: var(--karaoke-ink); border-color: transparent; }
+.chip[aria-pressed="true"].l { background: var(--listen); color: var(--listen-ink); border-color: transparent; }
+.target { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 14px; }
+
+ul.results, ol.queue { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.res { display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: start; }
+.res img { width: 120px; aspect-ratio: 16/9; object-fit: cover; border-radius: 10px; background: var(--surface-2); }
+.res .t { font-weight: 600; overflow-wrap: anywhere; }
+.res .c { color: var(--muted); font-size: 13px; }
+.res .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+@media (max-width: 480px) { .res { grid-template-columns: 96px 1fr; } .res img { width: 96px; } }
+
+.item { display: grid; grid-template-columns: 40px 1fr; gap: 10px; padding: 12px; border-radius: 14px; background: var(--surface-2); border: 2px solid transparent; }
+.item.current { border-color: var(--karaoke); }
+body.is-listen .item.current { border-color: var(--listen); }
+.num { font-family: var(--font-display); font-size: 20px; font-weight: 800; color: var(--muted); text-align: center; line-height: 40px; font-variant-numeric: tabular-nums; }
+.item.current .num { color: var(--fg); }
+.ibody { display: grid; gap: 8px; min-width: 0; }
+.song { all: unset; cursor: pointer; font-weight: 600; font-size: 17px; overflow-wrap: anywhere; border-radius: 6px; }
+.song:focus-visible { outline: 3px solid var(--focus); }
+.song .ex { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; margin-left: 6px; vertical-align: 2px; }
+.playing { font-size: 12px; font-weight: 600; color: var(--ok); letter-spacing: .06em; text-transform: uppercase; margin-left: 6px; }
+.icons { display: flex; flex-wrap: wrap; gap: 6px; }
+.icon { min-width: 44px; min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.icon:disabled { opacity: .35; cursor: default; }
+.icon.del { color: var(--danger); }
+.icon.missing { border-style: dashed; color: var(--muted); }
+.empty { text-align: center; padding: 28px 12px; color: var(--muted); border: 2px dashed var(--line); border-radius: 14px; }
+.empty strong { display: block; color: var(--fg); font-size: 17px; margin-bottom: 4px; }
+.foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+details.settings { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px 18px; }
+details.settings summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+details.settings .inner { display: grid; gap: 10px; padding-top: 10px; }
+ol.steps { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; display: grid; gap: 4px; }
+a { color: inherit; }
+@media (prefers-reduced-motion: no-preference) { .btn, .chip, .icon, .seg button { transition: background-color .15s, border-color .15s, color .15s; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>KTV Night</h1>
+    <span class="label" id="key-state"></span>
+  </header>
+
+  <section class="stage" aria-label="Player">
+    <div class="screen">
+      <div class="idle" id="idle">Pick a song from the queue, or tap Play.</div>
+      <div id="yt"></div>
+    </div>
+    <div class="deck">
+      <div>
+        <span class="label" id="now-label">Up now</span>
+        <div class="now-title" id="now-title">Your queue is empty</div>
+        <div class="now-sub" id="now-sub">Search for a song below to add it.</div>
+      </div>
+      <div class="transport">
+        <button type="button" class="btn" id="prev" aria-label="Previous song">◀︎◀︎</button>
+        <button type="button" class="btn primary" id="play">▶︎ Play</button>
+        <button type="button" class="btn" id="next" aria-label="Skip to next song">▶︎▶︎ Skip</button>
+      </div>
+      <div class="seg" role="group" aria-label="Version for this song">
+        <button type="button" data-v="k" id="v-k" aria-pressed="true"><span class="dot k" aria-hidden="true"></span>Karaoke</button>
+        <button type="button" data-v="l" id="v-l" aria-pressed="false"><span class="dot l" aria-hidden="true"></span>Listening</button>
+      </div>
+      <p class="note" id="deck-note">Switching keeps your place in the song where it can.</p>
+    </div>
+  </section>
+
+  <div class="main">
+    <section class="panel" aria-labelledby="s-h">
+      <div class="phead"><h2 id="s-h">Search YouTube</h2></div>
+      <div class="target" id="target" hidden></div>
+      <form id="s-form" class="row" role="search">
+        <input type="search" id="s-q" placeholder="Song or singer, e.g. 小幸運" autocomplete="off" enterkeyhint="search">
+        <button type="submit" class="btn small">Search</button>
+      </form>
+      <div class="chips" role="group" aria-label="Look for">
+        <button type="button" class="chip k" id="s-k" aria-pressed="true"><span class="dot k" aria-hidden="true"></span>Karaoke versions</button>
+        <button type="button" class="chip l" id="s-l" aria-pressed="false"><span class="dot l" aria-hidden="true"></span>Original songs</button>
+      </div>
+      <p class="note" id="s-note"></p>
+      <ul class="results" id="results"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="q-h">
+      <div class="phead"><h2 id="q-h">Queue</h2><span class="count" id="count"></span></div>
+      <ol class="queue" id="queue"></ol>
+      <div class="foot" id="foot"></div>
+    </section>
+  </div>
+
+  <details class="settings" id="settings">
+    <summary>Search key and other ways to add songs</summary>
+    <div class="inner">
+      <label for="k-in"><strong>YouTube search key</strong></label>
+      <div class="row">
+        <input type="password" id="k-in" placeholder="Paste your YouTube API key" autocomplete="off">
+        <button type="button" class="btn small" id="k-save">Save</button>
+      </div>
+      <p class="note">Kept only in this browser. Each phone or laptop needs it pasted once.</p>
+      <ol class="steps">
+        <li>Open console.cloud.google.com and create a project.</li>
+        <li>Turn on <strong>YouTube Data API v3</strong> for it.</li>
+        <li>Go to Credentials, create an API key, and paste it here.</li>
+      </ol>
+      <label for="p-in"><strong>Add by link</strong></label>
+      <div class="row">
+        <input type="text" id="p-in" placeholder="Paste a YouTube link" autocomplete="off">
+        <button type="button" class="btn small" id="p-add">Add</button>
+      </div>
+      <p class="note" id="p-note"></p>
+    </div>
+  </details>
+</div>
+
+<script id="logic">
+var KTV = (function () {
+  var ID_RE = /^[A-Za-z0-9_-]{11}$/;
+  function parseId(input) {
+    if (!input) return null;
+    var s = String(input).trim();
+    if (ID_RE.test(s)) return s;
+    var u;
+    try { u = new URL(/^https?:\/\//i.test(s) ? s : "https://" + s); } catch (e) { return null; }
+    var host = u.hostname.replace(/^www\.|^m\.|^music\./, "");
+    var id = null;
+    if (host === "youtu.be") id = u.pathname.split("/")[1];
+    else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+      if (u.pathname === "/watch") id = u.searchParams.get("v");
+      else { var m = u.pathname.match(/^\/(shorts|embed|live|v)\/([^/?#]+)/); if (m) id = m[2]; }
+    }
+    return id && ID_RE.test(id) ? id : null;
+  }
+  function effective(song) {
+    if (!song) return null;
+    var want = song.pick || "k";
+    if (want === "k") return song.k ? { id: song.k, v: "k" } : (song.l ? { id: song.l, v: "l", fallback: true } : null);
+    return song.l ? { id: song.l, v: "l" } : (song.k ? { id: song.k, v: "k", fallback: true } : null);
+  }
+  function move(queue, cur, from, to) {
+    if (to < 0 || to >= queue.length || from === to) return { queue: queue, cur: cur };
+    var q = queue.slice(); var item = q.splice(from, 1)[0]; q.splice(to, 0, item);
+    var c = cur;
+    if (cur === from) c = to; else if (from < cur && to >= cur) c = cur - 1; else if (from > cur && to <= cur) c = cur + 1;
+    return { queue: q, cur: c };
+  }
+  function remove(queue, cur, i) {
+    var q = queue.slice(); q.splice(i, 1);
+    var c = cur; if (i < cur) c = cur - 1;
+    if (c >= q.length) c = Math.max(0, q.length - 1);
+    return { queue: q, cur: c };
+  }
+  function searchQuery(q, which) {
+    q = (q || "").trim(); if (!q) return "";
+    var hasK = /karaoke|ktv|伴奏|伴唱|卡拉|instrumental/i.test(q);
+    return which === "k" ? (hasK ? q : q + " karaoke") : q;
+  }
+  function searchUrl(q, key, max) {
+    return "https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=" + (max || 12) +
+      "&q=" + encodeURIComponent(q) + "&key=" + encodeURIComponent(key);
+  }
+  function cleanTitle(t) {
+    return String(t || "")
+      .replace(/[\[【(（〈][^\]】)）〉]*(karaoke|ktv|伴奏|伴唱|卡拉|instrumental|lyrics?|歌詞|歌词|official|mv|audio|hd|4k)[^\]】)）〉]*[\]】)）〉]/gi, "")
+      .replace(/\s*[|｜].*$/, "")
+      .replace(/\s{2,}/g, " ").trim() || String(t || "");
+  }
+  function apiError(j, status) {
+    var e = j && j.error, reason = e && e.errors && e.errors[0] && e.errors[0].reason || "";
+    if (/quota/i.test(reason)) return "Today's free searches are used up. They reset at midnight Pacific. You can still add songs by link.";
+    if (/keyInvalid|badRequest/i.test(reason) || (status === 400 && /key/i.test(e && e.message || ""))) return "YouTube didn't accept that key. Check it was copied in full.";
+    if (/accessNotConfigured|SERVICE_DISABLED/i.test(reason + (e && e.status || ""))) return "The key works, but YouTube Data API v3 isn't turned on for its project yet.";
+    if (/referer|ipRefererBlocked|API_KEY_HTTP_REFERRER_BLOCKED/i.test(reason + JSON.stringify(e || {}))) return "The key is restricted to other websites. Add this page's address to the key's allowed websites.";
+    return "Search didn't work" + (e && e.message ? ": " + e.message : ".");
+  }
+  return { parseId: parseId, effective: effective, move: move, remove: remove, searchQuery: searchQuery, searchUrl: searchUrl, cleanTitle: cleanTitle, apiError: apiError };
+})();
+if (typeof module !== "undefined") module.exports = KTV;
+</script>
+
+<script>
+(function () {
+  var KEY = "ktv-night-player-v1", APIKEY = "ktv-night-ytkey";
+  var EXAMPLES = [
+    { id: "ex1", name: "月亮代表我的心 · 鄧麗君", k: "KgYFImuU8wM", l: "IiFm7AWP9n4", pick: "k", example: true },
+    { id: "ex2", name: "Bohemian Rhapsody · Queen", k: "9Lxm0iSnKNc", l: "fJ9rUzIMcZQ", pick: "k", example: true },
+    { id: "ex3", name: "Love Of My Life · Queen", k: "rGTHC4I_JPk", l: null, pick: "k", example: true }
+  ];
+  var state = { queue: EXAMPLES, cur: 0 };
+  var apiKey = "", searchFor = "k", attach = null, confirmClear = false;
+  var player = null, playerReady = false, loadedId = null, pendingPlay = null, isPlaying = false, errTimer = null;
+
+  function $(id) { return document.getElementById(id); }
+  function load() {
+    try { var s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && Array.isArray(s.queue)) state = { queue: s.queue, cur: s.cur | 0 }; } catch (e) {}
+    try { apiKey = localStorage.getItem(APIKEY) || ""; } catch (e) {}
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function uid() { return "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    for (var k in attrs || {}) {
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "on") for (var ev in attrs.on) n.addEventListener(ev, attrs.on[ev]);
+      else if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== false) n.setAttribute(k, attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function vName(v) { return v === "k" ? "Karaoke" : "Original"; }
+
+  // ---------- Player ----------
+  window.onYouTubeIframeAPIReady = function () {
+    player = new YT.Player("yt", {
+      width: "100%", height: "100%",
+      playerVars: { playsinline: 1, rel: 0, modestbranding: 1 },
+      events: {
+        onReady: function () { playerReady = true; if (pendingPlay) { var p = pendingPlay; pendingPlay = null; playAt(p.i, p.t); } },
+        onStateChange: function (e) {
+          isPlaying = e.data === 1;
+          if (e.data === 1) $("idle").hidden = true;
+          if (e.data === 0) next();
+          renderDeck();
+        },
+        onError: function (e) {
+          var code = e.data;
+          var why = (code === 101 || code === 150 || code === 153) ? "The owner of this video doesn't allow it to play outside YouTube." : "This video couldn't play.";
+          $("deck-note").textContent = why + " Skipping to the next song.";
+          $("deck-note").classList.add("warn");
+          clearTimeout(errTimer);
+          errTimer = setTimeout(function () { $("deck-note").classList.remove("warn"); next(); }, 2500);
+        }
+      }
+    });
+  };
+  (function () { var s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; s.async = true; document.head.appendChild(s); })();
+
+  function playAt(i, startSeconds) {
+    if (!state.queue.length) return;
+    i = Math.max(0, Math.min(i, state.queue.length - 1));
+    state.cur = i; save();
+    var e = KTV.effective(state.queue[i]);
+    if (!e) { render(); return; }
+    if (!playerReady) { pendingPlay = { i: i, t: startSeconds || 0 }; render(); return; }
+    $("deck-note").classList.remove("warn");
+    $("deck-note").textContent = "Switching keeps your place in the song where it can.";
+    loadedId = e.id;
+    player.loadVideoById({ videoId: e.id, startSeconds: startSeconds || 0 });
+    $("idle").hidden = true;
+    render();
+  }
+  function next() {
+    if (state.cur < state.queue.length - 1) playAt(state.cur + 1);
+    else { isPlaying = false; $("deck-note").textContent = "That was the last song. Add more, or tap Play to start over."; renderDeck(); }
+  }
+  function prev() {
+    if (playerReady && loadedId && player.getCurrentTime && player.getCurrentTime() > 5) { player.seekTo(0, true); return; }
+    if (state.cur > 0) playAt(state.cur - 1);
+  }
+  function togglePlay() {
+    if (!state.queue.length) return;
+    var e = KTV.effective(state.queue[state.cur]);
+    if (playerReady && loadedId && e && loadedId === e.id) {
+      if (isPlaying) player.pauseVideo(); else player.playVideo();
+    } else {
+      if (!playerReady) state.cur = state.cur >= state.queue.length ? 0 : state.cur;
+      playAt(state.cur);
+    }
+  }
+  function switchVersion(v) {
+    var s = state.queue[state.cur]; if (!s || !s[v]) return;
+    var was = KTV.effective(s);
+    var t = (playerReady && loadedId && was && loadedId === was.id && player.getCurrentTime) ? player.getCurrentTime() : 0;
+    var resume = playerReady && loadedId && was && loadedId === was.id;
+    state.queue[state.cur] = Object.assign({}, s, { pick: v });
+    save();
+    if (resume && was.id !== s[v]) playAt(state.cur, Math.max(0, t - 1)); else render();
+  }
+
+  // ---------- Rendering ----------
+  function renderDeck() {
+    var q = state.queue, s = q[state.cur], e = KTV.effective(s);
+    document.body.classList.toggle("is-listen", !!(e && e.v === "l"));
+    $("count").textContent = q.length ? q.length + (q.length === 1 ? " song" : " songs") : "";
+    $("play").disabled = !q.length;
+    $("prev").disabled = !q.length;
+    $("next").disabled = state.cur >= q.length - 1;
+    var playingThis = isPlaying && e && loadedId === e.id;
+    $("play").textContent = playingThis ? "❚❚ Pause" : "▶︎ Play";
+    if (!s) {
+      $("now-label").textContent = "Up now";
+      $("now-title").textContent = "Your queue is empty";
+      $("now-sub").textContent = "Search for a song below to add it.";
+      $("v-k").disabled = $("v-l").disabled = true;
+      return;
+    }
+    $("now-label").textContent = (playingThis ? "Now singing" : "Up now") + " · #" + (state.cur + 1) + " of " + q.length;
+    $("now-title").textContent = s.name;
+    var after = q[state.cur + 1];
+    $("now-sub").textContent = after ? "Next: " + after.name : "Last song in the queue";
+    $("v-k").disabled = !s.k; $("v-l").disabled = !s.l;
+    $("v-k").setAttribute("aria-pressed", e && e.v === "k");
+    $("v-l").setAttribute("aria-pressed", e && e.v === "l");
+    $("v-k").title = s.k ? "" : "No karaoke version added yet";
+    $("v-l").title = s.l ? "" : "No original version added yet";
+  }
+
+  function findOther(i, v) {
+    attach = { id: state.queue[i].id, v: v };
+    setSearchFor(v);
+    $("s-q").value = KTV.cleanTitle(state.queue[i].name);
+    renderTarget();
+    $("s-q").focus();
+    if (apiKey) doSearch();
+    var h = $("s-h"); if (h.scrollIntoView) h.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function renderQueue() {
+    var list = $("queue"); list.textContent = "";
+    var q = state.queue;
+    if (!q.length) list.appendChild(el("li", { class: "empty" }, [el("strong", { text: "No songs yet" }), "Search for a song and tap Add. Songs play in the order you add them."]));
+    q.forEach(function (s, i) {
+      var e = KTV.effective(s), cur = i === state.cur;
+      var verBtns = ["k", "l"].map(function (v) {
+        if (!s[v]) return el("button", { type: "button", class: "icon missing", on: { click: function () { findOther(i, v); } } },
+          [el("span", { class: "dot " + v, "aria-hidden": "true" }), "+ " + vName(v)]);
+        return el("button", { type: "button", class: "icon", "aria-pressed": e && e.v === v ? "true" : "false",
+          title: "Play the " + vName(v).toLowerCase() + " version",
+          on: { click: function () { if (cur) switchVersion(v); else { state.queue[i] = Object.assign({}, s, { pick: v }); save(); render(); } } } },
+          [el("span", { class: "dot " + v, "aria-hidden": "true" }), vName(v) + (e && e.v === v ? " ✓" : "")]);
+      });
+      list.appendChild(el("li", { class: "item" + (cur ? " current" : ""), "aria-current": cur ? "true" : null }, [
+        el("div", { class: "num", text: String(i + 1) }),
+        el("div", { class: "ibody" }, [
+          el("button", { type: "button", class: "song", title: "Play this song", on: { click: function () { playAt(i); } } },
+            [s.name, s.example ? el("span", { class: "ex", text: "Example" }) : null, cur && isPlaying ? el("span", { class: "playing", text: "Playing" }) : null]),
+          el("div", { class: "icons" }, verBtns.concat([
+            el("button", { type: "button", class: "icon", "aria-label": "Move up", text: "▲", disabled: i === 0 ? "" : null,
+              on: { click: function () { var r = KTV.move(state.queue, state.cur, i, i - 1); state.queue = r.queue; state.cur = r.cur; save(); render(); } } }),
+            el("button", { type: "button", class: "icon", "aria-label": "Move down", text: "▼", disabled: i === q.length - 1 ? "" : null,
+              on: { click: function () { var r = KTV.move(state.queue, state.cur, i, i + 1); state.queue = r.queue; state.cur = r.cur; save(); render(); } } }),
+            el("button", { type: "button", class: "icon del", "aria-label": "Remove " + s.name, text: "✕",
+              on: { click: function () {
+                var wasCur = i === state.cur;
+                var r = KTV.remove(state.queue, state.cur, i); state.queue = r.queue; state.cur = r.cur; save();
+                if (wasCur && isPlaying && state.queue.length) playAt(state.cur); else render();
+              } } })
+          ]))
+        ])
+      ]));
+    });
+    var foot = $("foot"); foot.textContent = "";
+    if (!q.length) return;
+    if (q.some(function (s) { return s.example; })) foot.appendChild(el("button", { type: "button", class: "icon", text: "Remove examples",
+      on: { click: function () { state.queue = state.queue.filter(function (s) { return !s.example; }); state.cur = 0; save(); render(); } } }));
+    if (confirmClear) {
+      foot.appendChild(el("span", { class: "foot" }, ["Clear all " + q.length + " songs?",
+        el("button", { type: "button", class: "icon del", text: "Yes, clear", on: { click: function () { state.queue = []; state.cur = 0; confirmClear = false; save(); render(); } } }),
+        el("button", { type: "button", class: "icon", text: "Keep them", on: { click: function () { confirmClear = false; render(); } } })]));
+    } else foot.appendChild(el("button", { type: "button", class: "icon del", text: "Clear queue", on: { click: function () { confirmClear = true; render(); } } }));
+  }
+
+  function renderTarget() {
+    var box = $("target"); box.textContent = "";
+    var s = attach && state.queue.find(function (x) { return x.id === attach.id; });
+    if (!s) { attach = null; box.hidden = true; return; }
+    box.hidden = false;
+    box.appendChild(el("span", {}, ["Picking the ", el("strong", { text: vName(attach.v).toLowerCase() }), " version for ", el("strong", { text: s.name })]));
+    box.appendChild(el("button", { type: "button", class: "icon", text: "Cancel", on: { click: function () { attach = null; renderTarget(); renderResults(lastResults); } } }));
+  }
+
+  function render() {
+    if (state.cur >= state.queue.length) state.cur = Math.max(0, state.queue.length - 1);
+    renderDeck(); renderQueue(); renderTarget();
+    $("key-state").textContent = apiKey ? "" : "Search needs a key, see settings below";
+  }
+
+  // ---------- Search ----------
+  var lastResults = [], searching = false;
+  function setSearchFor(v) { searchFor = v; $("s-k").setAttribute("aria-pressed", v === "k"); $("s-l").setAttribute("aria-pressed", v === "l"); }
+  $("s-k").addEventListener("click", function () { setSearchFor("k"); if ($("s-q").value.trim() && apiKey) doSearch(); });
+  $("s-l").addEventListener("click", function () { setSearchFor("l"); if ($("s-q").value.trim() && apiKey) doSearch(); });
+  $("s-form").addEventListener("submit", function (ev) { ev.preventDefault(); doSearch(); });
+
+  function decode(t) { var d = document.createElement("textarea"); d.innerHTML = t; return d.value; }
+
+  function doSearch() {
+    var raw = $("s-q").value, q = KTV.searchQuery(raw, searchFor), note = $("s-note");
+    note.classList.remove("warn");
+    if (!q) { note.textContent = "Type a song or singer first."; return; }
+    var pasted = KTV.parseId(raw);
+    if (pasted) { addSong(pasted, "", searchFor); $("s-q").value = ""; note.textContent = "Added from the link. Rename it any time by searching again."; return; }
+    if (!apiKey) {
+      note.textContent = "";
+      note.appendChild(document.createTextNode("Searching inside the app needs a free YouTube key (steps in settings below). For now, "));
+      note.appendChild(el("a", { href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(q), target: "_blank", rel: "noopener", text: "search on YouTube" }));
+      note.appendChild(document.createTextNode(" and paste the link here."));
+      $("settings").open = true;
+      return;
+    }
+    if (searching) return;
+    searching = true; note.textContent = "Searching…";
+    fetch(KTV.searchUrl(q, apiKey, 12))
+      .then(function (r) { return r.json().then(function (j) { return { j: j, status: r.status, ok: r.ok }; }); })
+      .then(function (res) {
+        searching = false;
+        if (!res.ok || res.j.error) { note.textContent = KTV.apiError(res.j, res.status); note.classList.add("warn"); return; }
+        lastResults = (res.j.items || []).filter(function (it) { return it.id && it.id.videoId; }).map(function (it) {
+          var sn = it.snippet || {};
+          return { id: it.id.videoId, title: decode(sn.title || ""), channel: decode(sn.channelTitle || ""),
+            thumb: (sn.thumbnails && (sn.thumbnails.medium || sn.thumbnails.default) || {}).url || "" };
+        });
+        note.textContent = lastResults.length ? "" : "Nothing came up. Try fewer words, or the singer's name.";
+        renderResults(lastResults);
+      })
+      .catch(function () { searching = false; note.textContent = "Couldn't reach YouTube. Check the connection and try again."; note.classList.add("warn"); });
+  }
+
+  function addSong(id, title, v) {
+    var s = { id: uid(), name: KTV.cleanTitle(title) || "Song " + (state.queue.length + 1), k: v === "k" ? id : null, l: v === "l" ? id : null, pick: v };
+    state.queue = state.queue.concat([s]); save(); render();
+    return state.queue.length - 1;
+  }
+
+  function renderResults(items) {
+    var ul = $("results"); ul.textContent = "";
+    var target = attach && state.queue.find(function (x) { return x.id === attach.id; });
+    items.forEach(function (r) {
+      var acts = [];
+      if (target) {
+        acts.push(el("button", { type: "button", class: "btn small", text: "Use for " + target.name.split(" · ")[0],
+          on: { click: function () {
+            var i = state.queue.indexOf(target), v = attach.v;
+            var upd = {}; upd[v] = r.id;
+            state.queue[i] = Object.assign({}, target, upd, { example: false });
+            var wasCurPlaying = i === state.cur && isPlaying;
+            attach = null; save();
+            if (wasCurPlaying) switchVersion(v);
+            else { state.queue[i].pick = v; save(); render(); }
+            $("s-note").textContent = "Added the " + vName(v).toLowerCase() + " version to " + target.name + ".";
+            renderResults(lastResults);
+          } } }));
+      } else {
+        acts.push(el("button", { type: "button", class: "btn small", text: "+ Add",
+          on: { click: function (ev) { addSong(r.id, r.title, searchFor); ev.currentTarget.textContent = "Added ✓"; ev.currentTarget.disabled = true; } } }));
+        acts.push(el("button", { type: "button", class: "btn small", text: "▶︎ Sing now",
+          on: { click: function () {
+            var i = addSong(r.id, r.title, searchFor);
+            var to = Math.min(isPlaying ? state.cur + 1 : state.cur, i);
+            var r2 = KTV.move(state.queue, state.cur, i, to); state.queue = r2.queue; state.cur = r2.cur; save();
+            playAt(to);
+          } } }));
+      }
+      ul.appendChild(el("li", { class: "res" }, [
+        r.thumb ? el("img", { src: r.thumb, alt: "", loading: "lazy" }) : el("div", {}),
+        el("div", {}, [el("div", { class: "t", text: r.title }), el("div", { class: "c", text: r.channel }), el("div", { class: "acts" }, acts)])
+      ]));
+    });
+  }
+
+  // ---------- Settings ----------
+  $("k-save").addEventListener("click", function () {
+    apiKey = $("k-in").value.trim();
+    try { if (apiKey) localStorage.setItem(APIKEY, apiKey); else localStorage.removeItem(APIKEY); } catch (e) {}
+    $("k-in").value = ""; $("k-in").placeholder = apiKey ? "Key saved. Paste a new one to replace it" : "Paste your YouTube API key";
+    $("s-note").classList.remove("warn");
+    $("s-note").textContent = apiKey ? "Key saved. Search away." : "Key removed.";
+    render();
+    if (apiKey && $("s-q").value.trim()) doSearch();
+  });
+  $("p-add").addEventListener("click", function () {
+    var id = KTV.parseId($("p-in").value);
+    if (!id) { $("p-note").textContent = "That doesn't look like a YouTube video link. In YouTube, tap Share, then Copy link."; $("p-note").classList.add("warn"); return; }
+    $("p-note").classList.remove("warn");
+    if (attach) {
+      var t = state.queue.find(function (x) { return x.id === attach.id; });
+      if (t) { var upd = {}; upd[attach.v] = id; upd.pick = attach.v; Object.assign(t, upd); attach = null; save(); render(); $("p-note").textContent = "Added to " + t.name + "."; $("p-in").value = ""; return; }
+    }
+    addSong(id, "", searchFor); $("p-in").value = ""; $("p-note").textContent = "Added to the queue as " + vName(searchFor).toLowerCase() + ".";
+  });
+
+  $("play").addEventListener("click", togglePlay);
+  $("next").addEventListener("click", next);
+  $("prev").addEventListener("click", prev);
+  $("v-k").addEventListener("click", function () { switchVersion("k"); });
+  $("v-l").addEventListener("click", function () { switchVersion("l"); });
+
+  load();
+  if (apiKey) $("k-in").placeholder = "Key saved. Paste a new one to replace it";
+  render();
+})();
+</script>
+</body>
+</html>
