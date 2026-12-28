@@ -133,7 +133,7 @@ a { color: inherit; }
 <div class="wrap">
   <header>
     <h1>KTV Night</h1>
-    <span class="label" id="key-state"></span>
+    <button type="button" class="icon" id="key-state" hidden>Turn on in-app search</button>
   </header>
 
   <section class="stage" aria-label="Player">
@@ -184,7 +184,7 @@ a { color: inherit; }
   </div>
 
   <details class="settings" id="settings">
-    <summary>Search key and other ways to add songs</summary>
+    <summary>In-app search key (free) and add by link</summary>
     <div class="inner">
       <label for="k-in"><strong>YouTube search key</strong></label>
       <div class="row">
@@ -193,8 +193,8 @@ a { color: inherit; }
       </div>
       <p class="note">Kept only in this browser. Each phone or laptop needs it pasted once.</p>
       <ol class="steps">
-        <li>Open console.cloud.google.com and create a project.</li>
-        <li>Turn on <strong>YouTube Data API v3</strong> for it.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud</a>, sign in, and create a project if asked.</li>
+        <li>Tap <strong>Enable</strong> on YouTube Data API v3.</li>
         <li>Go to Credentials, create an API key, and paste it here.</li>
       </ol>
       <label for="p-in"><strong>Add by link</strong></label>
@@ -466,15 +466,16 @@ if (typeof module !== "undefined") module.exports = KTV;
   function render() {
     if (state.cur >= state.queue.length) state.cur = Math.max(0, state.queue.length - 1);
     renderDeck(); renderQueue(); renderTarget();
-    $("key-state").textContent = apiKey ? "" : "Search needs a key, see settings below";
+    $("key-state").hidden = !!apiKey;
   }
 
   // ---------- Search ----------
-  var lastResults = [], searching = false;
+  var lastResults = [], searching = false, pendingName = "";
   function setSearchFor(v) { searchFor = v; $("s-k").setAttribute("aria-pressed", v === "k"); $("s-l").setAttribute("aria-pressed", v === "l"); }
   $("s-k").addEventListener("click", function () { setSearchFor("k"); if ($("s-q").value.trim() && apiKey) doSearch(); });
   $("s-l").addEventListener("click", function () { setSearchFor("l"); if ($("s-q").value.trim() && apiKey) doSearch(); });
   $("s-form").addEventListener("submit", function (ev) { ev.preventDefault(); doSearch(); });
+  $("s-q").addEventListener("paste", function () { setTimeout(function () { if (KTV.parseId($("s-q").value)) doSearch(); }, 0); });
 
   function decode(t) { var d = document.createElement("textarea"); d.innerHTML = t; return d.value; }
 
@@ -483,13 +484,23 @@ if (typeof module !== "undefined") module.exports = KTV;
     note.classList.remove("warn");
     if (!q) { note.textContent = "Type a song or singer first."; return; }
     var pasted = KTV.parseId(raw);
-    if (pasted) { addSong(pasted, "", searchFor); $("s-q").value = ""; note.textContent = "Added from the link. Rename it any time by searching again."; return; }
+    if (pasted) {
+      var nm = pendingName; pendingName = "";
+      addSong(pasted, nm, searchFor); $("s-q").value = "";
+      $("s-q").placeholder = "Song or singer, e.g. 小幸運";
+      note.textContent = "Added" + (nm ? " " + KTV.cleanTitle(nm) : "") + " to the queue.";
+      return;
+    }
     if (!apiKey) {
+      pendingName = raw.trim();
+      var ytUrl = "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
+      var w = null; try { w = window.open(ytUrl, "_blank", "noopener"); } catch (e) {}
       note.textContent = "";
-      note.appendChild(document.createTextNode("Searching inside the app needs a free YouTube key (steps in settings below). For now, "));
-      note.appendChild(el("a", { href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(q), target: "_blank", rel: "noopener", text: "search on YouTube" }));
-      note.appendChild(document.createTextNode(" and paste the link here."));
-      $("settings").open = true;
+      note.appendChild(el("strong", { text: w ? "YouTube opened in a new tab. " : "" }));
+      if (!w) note.appendChild(el("a", { href: ytUrl, target: "_blank", rel: "noopener", text: "Open the YouTube results" }));
+      note.appendChild(document.createTextNode((w ? "Pick" : ", then pick") + " a video, tap Share, then Copy link. Come back and paste it in the search box, and it goes into the queue as " + pendingName + "."));
+      $("s-q").value = "";
+      $("s-q").placeholder = "Paste the YouTube link here";
       return;
     }
     if (searching) return;
@@ -573,6 +584,7 @@ if (typeof module !== "undefined") module.exports = KTV;
     addSong(id, "", searchFor); $("p-in").value = ""; $("p-note").textContent = "Added to the queue as " + vName(searchFor).toLowerCase() + ".";
   });
 
+  $("key-state").addEventListener("click", function () { var d = $("settings"); d.open = true; d.scrollIntoView && d.scrollIntoView({ behavior: "smooth" }); $("k-in").focus(); });
   $("play").addEventListener("click", togglePlay);
   $("next").addEventListener("click", next);
   $("prev").addEventListener("click", prev);
