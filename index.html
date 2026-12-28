@@ -494,7 +494,7 @@ if (typeof module !== "undefined") module.exports = KTV;
     if (!apiKey) {
       pendingName = raw.trim();
       var ytUrl = "https://www.youtube.com/results?search_query=" + encodeURIComponent(q);
-      var w = null; try { w = window.open(ytUrl, "_blank", "noopener"); } catch (e) {}
+      var w = null; try { w = window.open(ytUrl, "_blank"); if (w) w.opener = null; } catch (e) {}
       note.textContent = "";
       note.appendChild(el("strong", { text: w ? "YouTube opened in a new tab. " : "" }));
       if (!w) note.appendChild(el("a", { href: ytUrl, target: "_blank", rel: "noopener", text: "Open the YouTube results" }));
